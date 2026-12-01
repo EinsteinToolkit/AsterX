@@ -1,0 +1,111 @@
+# Schedule definitions for thorn HydroDiskIDX
+
+SCHEDULE HydroDiskIDX_ParamCheck AT CCTK_PARAMCHECK
+{
+  LANG:    C
+  OPTIONS: global
+} "Check HydroDiskIDX parameter consistency and report the global solution"
+
+if (set_ADM_variables)
+{
+  SCHEDULE HydroDiskIDX_Set_Spacetime IN HydroBaseX_InitialData
+  {
+    LANG: C
+
+    WRITES: ADMBaseX::metric(everywhere)
+    WRITES: ADMBaseX::lapse(everywhere)
+    WRITES: ADMBaseX::shift(everywhere)
+    WRITES: ADMBaseX::curv(everywhere)
+    WRITES: ADMBaseX::dtlapse(everywhere)
+    WRITES: ADMBaseX::dtshift(everywhere)
+
+  } "Set the analytic ADM variables of the central object"
+}
+
+if (HydroDisk_Cowling)
+{
+  SCHEDULE HydroDiskIDX_Set_Spacetime IN CCTK_POSTREGRID BEFORE ODESolvers_PostStep
+  {
+    LANG: C
+
+    WRITES: ADMBaseX::metric(everywhere)
+    WRITES: ADMBaseX::lapse(everywhere)
+    WRITES: ADMBaseX::shift(everywhere)
+    WRITES: ADMBaseX::curv(everywhere)
+    WRITES: ADMBaseX::dtlapse(everywhere)
+    WRITES: ADMBaseX::dtshift(everywhere)
+
+  } "Reset the analytic ADM variables after regridding"
+
+  SCHEDULE HydroDiskIDX_Set_Spacetime IN CCTK_POST_RECOVER_VARIABLES
+  {
+    LANG: C
+
+    WRITES: ADMBaseX::metric(everywhere)
+    WRITES: ADMBaseX::lapse(everywhere)
+    WRITES: ADMBaseX::shift(everywhere)
+    WRITES: ADMBaseX::curv(everywhere)
+    WRITES: ADMBaseX::dtlapse(everywhere)
+    WRITES: ADMBaseX::dtshift(everywhere)
+
+  } "Reset the analytic ADM variables after recovery"
+}
+
+if (CCTK_EQUALS(initial_hydro, "hydro_torus_id"))
+{
+  SCHEDULE HydroDiskIDX_Torus IN HydroBaseX_InitialData
+  {
+    LANG: C
+
+    WRITES: HydroBaseX::rho(everywhere)
+    WRITES: HydroBaseX::vel(everywhere)
+    WRITES: HydroBaseX::eps(everywhere)
+    WRITES: HydroBaseX::press(everywhere)
+    WRITES: HydroBaseX::temperature(everywhere)
+
+  } "Set up the primitives of a hydrostationary torus around a central mass"
+
+  SCHEDULE HydroDiskIDX_Torus_Perturb IN HydroBaseX_InitialData AFTER HydroDiskIDX_Torus
+  {
+    LANG: C
+
+    READS:  HydroBaseX::rho(everywhere)
+    READS:  HydroBaseX::eps(everywhere)
+    READS:  HydroBaseX::press(everywhere)
+
+    WRITES: HydroBaseX::eps(everywhere)
+    WRITES: HydroBaseX::press(everywhere)
+    WRITES: HydroBaseX::temperature(everywhere)
+
+  } "Add a random perturbation to the internal energy density inside the torus"
+
+  if (torus_set_Avec)
+  {
+    # The vector potential is evaluated from the analytic torus solution, so
+    # this only has to run before AsterX builds B from Avec. It reads no grid
+    # function and therefore needs no synchronization.
+    SCHEDULE HydroDiskIDX_Torus_Avec AT initial IN ODESolvers_Initial AFTER HydroBaseX_PostInitial BEFORE AsterX_InitialGroup
+    {
+      LANG: C
+
+      WRITES: AsterX::Avec_x(everywhere)
+      WRITES: AsterX::Avec_y(everywhere)
+      WRITES: AsterX::Avec_z(everywhere)
+
+    } "Set up the seed vector potential of the torus"
+  }
+}
+
+if (CCTK_EQUALS(initial_hydro, "hydro_bondi_id"))
+{
+  SCHEDULE HydroDiskIDX_Bondi IN HydroBaseX_InitialData
+  {
+    LANG: C
+
+    WRITES: HydroBaseX::rho(everywhere)
+    WRITES: HydroBaseX::vel(everywhere)
+    WRITES: HydroBaseX::eps(everywhere)
+    WRITES: HydroBaseX::press(everywhere)
+
+  } "Set up the primitives of the relativistic Bondi solution"
+}
