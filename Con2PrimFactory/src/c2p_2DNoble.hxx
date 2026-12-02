@@ -105,7 +105,10 @@ CCTK_HOST
   soft_root_width_factor = fmax(CCTK_REAL(1.0), soft_root_width_factor_in);
 
   // Derived
-  GammaIdealFluid = eos_3p->gamma;
+  if constexpr (std::is_same_v<EOSType, EOSX::eos_3p_idealgas>)
+    GammaIdealFluid = eos_3p->gamma;
+  else
+    GammaIdealFluid = 0.0;
   Zmin = eos_3p->rgrho.min;
 }
 

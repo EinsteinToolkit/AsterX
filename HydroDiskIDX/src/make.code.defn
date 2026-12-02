@@ -1,0 +1,7 @@
+# Main make.code.defn file for thorn HydroDiskIDX
+
+# Source files in this directory
+SRCS = HydroDisk_ID.cxx
+
+# Subdirectories containing source files
+SUBDIRS =

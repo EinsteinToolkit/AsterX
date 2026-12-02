@@ -1,0 +1,414 @@
+# Parameter definitions for thorn HydroDiskIDX
+
+shares: ADMBaseX
+
+EXTENDS KEYWORD initial_data
+{
+  "HydroDiskID" :: "Analytic Kerr spacetime of the HydroDiskIDX solutions"
+}
+EXTENDS KEYWORD initial_lapse
+{
+  "HydroDiskID" :: "Analytic Kerr lapse of the HydroDiskIDX solutions"
+}
+EXTENDS KEYWORD initial_shift
+{
+  "HydroDiskID" :: "Analytic Kerr shift of the HydroDiskIDX solutions"
+}
+EXTENDS KEYWORD initial_dtlapse
+{
+  "HydroDiskID" :: "Vanishing dtlapse, the spacetime is stationary"
+}
+EXTENDS KEYWORD initial_dtshift
+{
+  "HydroDiskID" :: "Vanishing dtshift, the spacetime is stationary"
+}
+
+shares: HydroBaseX
+
+EXTENDS KEYWORD initial_hydro
+{
+  "hydro_bondi_id" :: "Spherical single black hole Bondi solution"
+  "hydro_torus_id" :: "Axisymmetric hydrostationary torus solution"
+}
+
+private:
+
+BOOLEAN verbose "Report the global solution parameters at CCTK_PARAMCHECK?" STEERABLE=never
+{
+} "yes"
+
+##################################################################################
+# SPACETIME:
+#   The extrinsic curvature is known in closed form here for quasi-isotropic
+#   Kerr (any spin), for Cartesian Kerr-Schild (any spin -- the slicing is
+#   stationary, so K_ij follows from D_(i beta_j) / alpha) and for
+#   Boyer-Lindquist with vanishing spin (where the slicing is static, so
+#   beta^i = 0 and K_ij = 0). Spinning Boyer-Lindquist is the one remaining
+#   gap and has to get its spacetime from another thorn.
+##################################################################################
+restricted:
+BOOLEAN set_ADM_variables "Have this thorn set the ADMBaseX variables at initial data?" STEERABLE=never
+{
+} "yes"
+
+restricted:
+BOOLEAN HydroDisk_Cowling "Do not evolve the spacetime: reset the analytic ADM variables after regridding and recovery" STEERABLE=never
+{
+} "yes"
+
+##################################################################################
+# BONDI PARAMETERS:
+##################################################################################
+# Default value is that used in the HARM test
+restricted:
+CCTK_REAL mdot_sonicpt_bondi "Accretion rate at sonic point in hydro units"
+{
+  (0:* :: "positive"
+} 12.566370614359172954
+
+restricted:
+CCTK_REAL r_sonicpt_bondi "Radial distance of the sonic point from the black hole in units of bondi_central_mass"
+{
+  (0:* :: "positive"
+} 8.0
+
+restricted:
+CCTK_REAL bondi_adiabatic_index "Adiabatic index Gamma of the Bondi solution, P = K rho^Gamma = (Gamma-1) u"
+{
+  (1.:* :: "adiabatic index"
+} 1.66666666666667
+
+restricted:
+KEYWORD bondi_coordinates "Which coordinate system to use"
+{
+  "Boyer-Lindquist" :: "Schwarzschild or Boyer-Lindquist (Cartesian) Coordinates"
+  "Kerr-Schild"     :: "Kerr-Schild (Cartesian) Coordinates"
+  "Isotropic"       :: "Isotropic (Cartesian) Coordinates"
+} "Isotropic"
+
+restricted:
+CCTK_INT num_bondi_sols "Number of central masses about which to calculate Bondi solutions"
+{
+  1:100 :: "positive"
+} 1
+
+restricted:
+CCTK_REAL bh_bondi_pos_x[100] "X-coordinate of black hole in Bondi solution"
+{
+  *:* :: "anything"
+} 0.0
+
+restricted:
+CCTK_REAL bh_bondi_pos_y[100] "Y-coordinate of black hole in Bondi solution"
+{
+  *:* :: "anything"
+} 0.0
+
+restricted:
+CCTK_REAL bh_bondi_pos_z[100] "Z-coordinate of black hole in Bondi solution"
+{
+  *:* :: "anything"
+} 0.0
+
+restricted:
+CCTK_REAL bondi_central_mass[100] "Mass of central object to find Bondi solution about"
+{
+  (0:* :: "positive"
+} 1.0
+
+restricted:
+CCTK_REAL bondi_central_spin[100] "Dimensionless spin of central object within Bondi solution; there is no Bondi solution for a spinning hole, so this must vanish"
+{
+  (-1.:1.) :: "dimensionless spin so any real number between -1 and 1"
+} 0.0
+
+restricted:
+CCTK_REAL bondi_rmin[100] "Smallest radius in units of central mass at which the solution is found"
+{
+  (0:* :: "dimensionless inner radius for Bondi solution"
+} 1.e-15
+
+restricted:
+CCTK_REAL bondi_rmax[100] "Largest radius in units of central mass at which the solution is found"
+{
+  (0:* :: "dimensionless outer radius for Bondi solution"
+} 400.
+
+restricted:
+CCTK_INT n_bondi_pts[100] "Number of points to use in determining global Bondi solution"
+{
+  2:* :: "number of points in global Bondi solution"
+} 2000
+
+##################################################################################
+# TORUS PARAMETERS:
+#
+#   ALL RADII BELOW ARE BOYER-LINDQUIST RADII, whatever torus_coordinates is.
+#
+#   The torus is always solved in Boyer-Lindquist coordinates; torus_coordinates
+#   only decides how that one solution is written onto the grid. Per grid point
+#   the thorn
+#     (a) maps the Cartesian grid position to its BL spherical position -- for
+#         "Kerr-Schild" that is the same radius, since r_KS = r_BL exactly and
+#         only t and phi differ; for "Isotropic" it applies
+#             r_BL = r_iso + M + (M^2 - a^2) / (4 r_iso) ,
+#     (b) evaluates the BL solution there,
+#     (c) writes rho, eps and press unchanged -- they are scalars, so there is
+#         nothing to transform -- and transforms only the 4-velocity into the
+#         grid basis before forming the Valencia v^i with the grid lapse and
+#         shift.
+#   The global setup (the rotation law, kappa, the anchors) never sees
+#   torus_coordinates at all.
+#
+#   Consequence for "Isotropic": the disk sits at a smaller *grid* radius than
+#   the parameter reads, by close to one M. For a* = 0 and a* = 0.9375,
+#
+#       r_BL = 6 M   ->  r_iso = 4.949 M / 4.994 M   (-17.5% / -16.8%)
+#       r_BL = 15 M  ->  r_iso = 13.982 M / 13.998 M ( -6.8% /  -6.7%)
+#       r_BL = 25 M  ->  r_iso = 23.990 M / 23.999 M ( -4.0% /  -4.0%)
+#       r_BL = 58 M  ->  r_iso = 56.996 M / 56.999 M ( -1.7% /  -1.7%)
+#
+#   Size refinement boxes, output radii and analysis spheres against r_iso, not
+#   against torus_rin / torus_rpmax. The inverse map is
+#       r_iso = ( (r_BL - M) + sqrt((r_BL - M)^2 - (M^2 - a^2)) ) / 2 .
+#
+#   Keeping these BL is deliberate: it makes the parameters coordinate
+#   independent, so the same parfile describes the same physical torus in all
+#   three systems, and it matches the convention of the disk literature and of
+#   AthenaK's gr_torus.cpp (whose r_edge / r_peak are also BL radii).
+##################################################################################
+restricted:
+KEYWORD torus_coordinates "Which coordinate system the initial data is written in. The torus itself is always solved in Boyer-Lindquist; this only selects how it is mapped onto the grid, and every radius parameter of this thorn stays a Boyer-Lindquist radius. See the note above the parameter for the isotropic offset"
+{
+  "Boyer-Lindquist" :: "Boyer-Lindquist (Cartesian) Coordinates"
+  "Kerr-Schild"     :: "Kerr-Schild (Cartesian) Coordinates"
+  "Isotropic"       :: "Isotropic (Cartesian) Coordinates"
+} "Isotropic"
+
+restricted:
+KEYWORD torus_type "Which kind of disk"
+{
+  "Keplerian" :: "Nearly Keplerian orbital velocity profile or thin disk"
+  "Fat"       :: "Non-Keplerian orbital velocity profile or thick disk"
+} "Keplerian"
+
+restricted:
+CCTK_REAL torus_pos_x "X-coordinate of center of torus"
+{
+  *:* :: "anything"
+} 0.0
+
+restricted:
+CCTK_REAL torus_pos_y "Y-coordinate of center of torus"
+{
+  *:* :: "anything"
+} 0.0
+
+restricted:
+CCTK_REAL torus_pos_z "Z-coordinate of center of torus"
+{
+  *:* :: "anything"
+} 0.0
+
+restricted:
+CCTK_REAL torus_central_mass "Mass of central object to find torus solution about"
+{
+  (0:* :: "positive"
+} 1.0
+
+restricted:
+CCTK_REAL torus_central_spin "Dimensionless spin of central object within torus"
+{
+  *:* :: "dimensionless spin so any real number between -1 and 1"
+} 0.0
+
+# K is no longer a parameter: it is solved for so that the peak density of the
+# torus is exactly 1, which makes rho a pure number and torus_rho0 its scale.
+restricted:
+CCTK_REAL torus_adiabatic_index "Adiabatic index Gamma of the total-pressure polytrope P_tot = kappa rho^Gamma used to build the torus. Gamma = 4/3 is the one value at which the gas/radiation split leaves the equilibrium exact"
+{
+  (1.:* :: "adiabatic index"
+} 1.66666666666667
+
+restricted:
+CCTK_REAL torus_rho0 "Density scale in g/cm^3: the code density rho times torus_rho0 is the physical density. The peak density of the torus is normalised to 1, so this alone fixes the physical scale of the disk - and with it the radiation constant in code units, a = a_cgs (mu m_p c^2/k_B)^4 / (c^2 rho0). Must agree with the LeakageBaseX density unit oneMsun2cgsRho/eddington_mass*eddington_accrate_ratio; that is checked at PARAMCHECK when LeakageBaseX is active"
+{
+  (0.0:* :: "positive, in g/cm^3"
+} 2.1402720320452286e-05
+
+restricted:
+CCTK_REAL torus_mol_weight "Mean molecular weight, setting the temperature unit T_K = T mu m_p c^2 / k_B. Must agree with LeakageBaseX::mol_weight; checked at PARAMCHECK"
+{
+  (0.0:* :: "positive"
+} 0.5
+
+restricted:
+CCTK_REAL torus_arad "Fraction of the radiation constant used when building the torus. The equilibrium is built for the total pressure P_tot = kappa rho^Gamma and this only decides how that total is shared: rho T + a T^4/3 = P_tot at a single temperature, with eps = T/(Gamma-1) + a T^4/rho. 1, the default, is full local thermal equilibrium, T_gas = T_rad = T; 0 is a pure ideal gas, T = P_tot/rho. Intermediate values scale a and are only meant for continuation or testing. a itself follows from torus_rho0 and torus_mol_weight"
+{
+  [0.0:1.0] :: "fraction of the radiation constant; 0 = none, 1 = full LTE"
+} 1.0
+
+restricted:
+CCTK_REAL torus_rin "Boyer-Lindquist radius of the inner edge of the disk, in units of torus_central_mass. This stays a BL radius under isotropic torus_coordinates, where the edge then lands at the smaller grid radius r_iso = ((r-M) + sqrt((r-M)^2 - (M^2-a^2)))/2 -- about one M further in, e.g. 15 M -> 13.98 M at a* = 0. It is also the radius at which the specific enthalpy is normalised to 1, so matter fills h > 1 outside it"
+{
+  (0.:* :: "Inner radius of torus"
+} 15.
+
+restricted:
+CCTK_REAL torus_rpmax "Boyer-Lindquist radius of the pressure maximum, in units of torus_central_mass. Also a BL radius under isotropic torus_coordinates (25 M -> grid radius 23.99 M at a* = 0). The rotation law is anchored by l(torus_rpmax) = l_K(torus_rpmax), so the maximum lands here exactly, with no root finding"
+{
+  (0.:* :: "Radius of pressure maximum"
+} 25.
+
+restricted:
+CCTK_REAL torus_omega_exp "Exponent q of the rotation law Omega ~ lambda^-q, equivalently l ~ lambda^(2-q) with lambda the von Zeipel radius. Ignored when torus_omega_exp_auto is set. q = 2 is constant angular momentum; q > 2 makes l decrease outwards and is Rayleigh unstable"
+{
+  (0.:* :: "Orbital velocity profile power-law exponent"
+} 1.68
+
+# The amplitude of the rotation law is never a parameter: the pressure maximum
+# of a rotating barotrope sits where the fluid is geodesic, so l(rpmax) =
+# l_K(rpmax) fixes it. Asking for the same at the inner edge fixes the exponent
+# too, and makes rin a cusp - the marginally accreting configuration, and the
+# default anchoring of AthenaK's Chakrabarti torus.
+restricted:
+BOOLEAN torus_omega_exp_auto "Determine torus_omega_exp from the extra condition l(torus_rin) = l_K(torus_rin), i.e. put a cusp at the inner edge, instead of taking it from the parameter file. Requires the Keplerian torus_type" STEERABLE=never
+{
+} "no"
+
+##################################################################################
+# TORUS SEED MAGNETIC FIELD:
+#   A_phi = Ab * [max(P - Pcut, 0)]^kappa * W(r,theta)
+#                * sin(pi * N_r     * L(r;     rmin,  rmax))
+#                * sin(pi * N_theta * L(theta; thmin, thmax))
+#
+#   (White, Quataert & Gammie, ApJ 891:63 (2020), Eq. 2, with L their Eq. 3.)
+#
+#   W is the optional geometric weight r^2 sin(theta) and each sine factor is
+#   switched off by setting the corresponding N to zero. The defaults below
+#   (W off, both N zero, kappa = 1/2) give the single loop configuration whose
+#   O-point sits on the pressure maximum, as in Zhang et al., ApJ 995:26
+#   (2025), Fig. 1 (left).
+#
+#   Leave torus_set_Avec = "no" to have AsterSeeds seed the field instead; the
+#   two must not both write Avec.
+##################################################################################
+restricted:
+BOOLEAN torus_set_Avec "Have this thorn set the seed vector potential of the torus?" STEERABLE=never
+{
+} "no"
+
+# The amplitude can be given either directly (torus_Avec_Ab, from the offline
+# tool, which can target a volume-integrated or rest-mass-weighted ratio) or as
+# a peak-to-peak ratio (torus_Avec_pmag_ratio), which the thorn solves for
+# itself. The latter is AthenaK's convention, written there as
+# potential_beta_min = 1 / torus_Avec_pmag_ratio.
+restricted:
+CCTK_REAL torus_Avec_pmag_ratio "If positive, solve for the amplitude so that max(p_mag)/max(p_tot) over the torus equals this, and ignore torus_Avec_Ab. This is AthenaK's normalisation: its potential_beta_min = 100 is torus_Avec_pmag_ratio = 0.01. The two maxima are at different places - for a single loop the O-point sits on the pressure maximum, so p_mag vanishes exactly there. Needs torus_Avec_kappa >= 1, since max(p_mag) diverges at the cutoff surface below that. Negative (the default) takes the amplitude from torus_Avec_Ab instead"
+{
+  *:* :: "positive to normalise on the peak ratio, negative to use torus_Avec_Ab"
+} -1.0
+
+restricted:
+CCTK_REAL torus_Avec_Ab "Overall amplitude of the seed vector potential; determined offline by standalone/hydrodisk_bnorm. Ignored when torus_Avec_pmag_ratio is positive"
+{
+  *:* :: "anything; zero disables the field"
+} 0.0
+
+restricted:
+CCTK_REAL torus_Avec_kappa "Exponent kappa in A_phi ~ (P - Pcut)^kappa. White et al. use 1/2, which makes p_mag track P when the sine factors dominate the gradient (the multi-loop case). Note kappa < 1 makes |grad A| ~ (P - Pcut)^(kappa-1) diverge at the cutoff surface, and at kappa = 1/2 the magnetic energy integral is marginally (logarithmically) divergent there"
+{
+  (0.0:* :: "positive"
+} 1.0
+
+restricted:
+CCTK_REAL torus_Avec_press_cut "Pressure cutoff of the seed field, as a fraction of the pressure maximum of the torus"
+{
+  [0.0:1.0) :: "fraction of the pressure maximum"
+} 1.0e-3
+
+restricted:
+BOOLEAN torus_Avec_use_sqrtg "Multiply A_phi by the geometric weight r^2 sin(theta)? Only useful for a field spanning a wide range in radius; it moves the O-point of a single loop out to the outer edge of the disk"
+{
+} "no"
+
+restricted:
+CCTK_INT torus_Avec_Nr "Number of alternating field loops in the radial direction; 0 disables the radial sine, leaving the extent of the field to P > Pcut"
+{
+  0:* :: "non-negative"
+} 0
+
+restricted:
+CCTK_INT torus_Avec_Ntheta "Number of alternating field loops in the polar direction; 0 disables the polar sine. Even values give no net vertical flux through any shell of constant radius, odd values (and 0) do"
+{
+  0:* :: "non-negative"
+} 0
+
+restricted:
+CCTK_REAL torus_Avec_rmin "Inner radius of the radial ramp, in units of torus_central_mass; only used when torus_Avec_Nr > 0. A Boyer-Lindquist radius, like torus_rin and torus_rpmax, since the ramp is evaluated against the same BL radius the solution uses"
+{
+  (0.0:* :: "positive"
+} 15.
+
+restricted:
+CCTK_REAL torus_Avec_rmax "Outer radius of the radial ramp, in units of torus_central_mass; only used when torus_Avec_Nr > 0. A Boyer-Lindquist radius, like torus_Avec_rmin"
+{
+  (0.0:* :: "positive"
+} 1000.
+
+restricted:
+CCTK_REAL torus_Avec_thmin "Lower polar angle of the polar ramp, in radians; only used when torus_Avec_Ntheta > 0"
+{
+  [0.0:* :: "radians"
+} 0.5235987755982988
+
+restricted:
+CCTK_REAL torus_Avec_thmax "Upper polar angle of the polar ramp, in radians; only used when torus_Avec_Ntheta > 0"
+{
+  [0.0:* :: "radians"
+} 2.6179938779914944
+
+##################################
+# PRESSURE PERTURBATION PARAMETERS
+private:
+
+CCTK_REAL torus_perturbation_size "Relative size of the random cell-to-cell perturbation of the internal energy density: u -> u*(1 + torus_perturbation_size*(RAND[0,1) - 1/2))"
+{
+  0:* :: "positive; zero disables the perturbation"
+} 0.0
+
+##################################
+# ATMOSPHERE
+#   Same prescription as FishboneMoncriefIDX, so that the two disk thorns can
+#   be swapped without retuning the atmosphere.
+restricted:
+KEYWORD atmo_type "Matter distribution around the disk - atmosphere"
+{
+  "isentropic-graded" :: "Graded rho, pressure is set using the polytropic EOS"
+  "free-graded"       :: "Graded rho, pressure is graded using press_min below"
+  "constant"          :: "Constant rho and pressure using rho_min and press_min below"
+} "isentropic-graded"
+
+restricted:
+CCTK_REAL rho_min "Initial atmosphere density is set according to rho_min*r^-nrho; also the absolute density floor of the Bondi solution"
+{
+ (0.0:* :: ""
+} 1.0e-5
+
+restricted:
+CCTK_REAL press_min "Initial atmosphere pressure is set according to press_min*r^-npress"
+{
+  [0.0:* :: ""
+} 1.0e-7
+
+restricted:
+CCTK_REAL nrho "Exponent of the atmosphere density"
+{
+  [0.0:* :: ""
+} 1.5
+
+restricted:
+CCTK_REAL npress "Exponent of the atmosphere pressure"
+{
+  [0.0:* :: ""
+} 2.5

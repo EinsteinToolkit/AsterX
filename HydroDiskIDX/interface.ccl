@@ -1,0 +1,7 @@
+# Interface definition for thorn HydroDiskIDX
+
+IMPLEMENTS: HydroDiskIDX
+
+INHERITS: ADMBaseX HydroBaseX AsterX
+
+USES INCLUDE HEADER: loop_device.hxx
