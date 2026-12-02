@@ -1,0 +1,238 @@
+###############################################################
+# Hydrostationary ("Keplerian") torus around a single central
+# mass, in quasi-isotropic Cartesian coordinates.
+###############################################################
+ActiveThorns = "
+    ADMBaseX
+    CarpetX
+    HydroBaseX
+    IOUtil
+    ODESolvers
+    TimerReport
+    TmunuBaseX
+    AsterX
+    AsterSeeds
+    CoordinatesX
+    HydroDiskIDX
+"
+
+$nlevels	= 1
+$ncells 	= 192
+
+Cactus::cctk_show_schedule = yes
+
+CarpetX::verbose = "no"
+Cactus::presync_mode = "mixed-error"
+CarpetX::poison_undefined_values = yes
+
+# ####################################
+# All three coordinate systems of this
+# thorn are singular at the origin and
+# on the z axis. The domain below runs
+# from -50 to 50 with $ncells cells,
+# shifted diagonally by a quarter of a
+# cell so that neither cell vertices
+# nor cell centers land on the origin
+# or on the z axis.
+# ####################################
+
+CarpetX::xmin = -49.869791666666667
+CarpetX::ymin = -49.869791666666667
+CarpetX::zmin = -49.869791666666667
+
+CarpetX::xmax = 50.130208333333333
+CarpetX::ymax = 50.130208333333333
+CarpetX::zmax = 50.130208333333333
+
+CarpetX::ncells_x = $ncells
+CarpetX::ncells_y = $ncells
+CarpetX::ncells_z = $ncells
+
+CarpetX::boundary_x =  "neumann"
+CarpetX::boundary_y =  "neumann"
+CarpetX::boundary_z =  "neumann"
+CarpetX::boundary_upper_x =  "neumann"
+CarpetX::boundary_upper_y =  "neumann"
+CarpetX::boundary_upper_z =  "neumann"
+
+CarpetX::max_num_levels = $nlevels
+CarpetX::regrid_every = 0
+
+CarpetX::blocking_factor_x = 8
+CarpetX::blocking_factor_y = 8
+CarpetX::blocking_factor_z = 8
+
+CarpetX::max_grid_size_x = $ncells
+CarpetX::max_grid_size_y = $ncells
+CarpetX::max_grid_size_z = $ncells
+
+CarpetX::prolongation_type = "ddf"
+CarpetX::ghost_size = 3
+CarpetX::dtfac = 0.2
+
+###############################################################
+# Initial data
+###############################################################
+ADMBaseX::initial_data       = "HydroDiskID"
+ADMBaseX::initial_lapse      = "HydroDiskID"
+ADMBaseX::initial_shift      = "HydroDiskID"
+ADMBaseX::initial_dtlapse    = "HydroDiskID"
+ADMBaseX::initial_dtshift    = "HydroDiskID"
+
+HydroBaseX::initial_hydro    = "hydro_torus_id"
+
+# Fixed (analytic) spacetime, re-imposed after every regrid
+HydroDiskIDX::set_ADM_variables  = "yes"
+HydroDiskIDX::HydroDisk_Cowling  = "yes"
+
+HydroDiskIDX::torus_coordinates    = "Isotropic"
+HydroDiskIDX::torus_type           = "Keplerian"
+HydroDiskIDX::torus_central_mass   = 1.0
+HydroDiskIDX::torus_central_spin   = 0.0
+HydroDiskIDX::torus_rin            = 15.0
+HydroDiskIDX::torus_rpmax          = 25.0
+HydroDiskIDX::torus_omega_exp      = 1.68
+
+# K is not a parameter: it is fixed so that the peak density of the torus is
+# exactly 1, which makes rho a pure number scaled by torus_rho0. Neither is the
+# amplitude of the rotation law: l(torus_rpmax) = l_K(torus_rpmax) sets it, so
+# the pressure maximum lands on torus_rpmax by construction. Set
+# torus_omega_exp_auto = "yes" to have torus_omega_exp fixed as well, by
+# l(torus_rin) = l_K(torus_rin), which puts a cusp at the inner edge.
+HydroDiskIDX::torus_adiabatic_index  = 5.0/3.0
+
+# Density scale and radiation. torus_arad = 1 (the default) builds the torus in
+# local thermal equilibrium, T_gas = T_rad = T, with the radiation constant
+# a = a_cgs (mu m_p c^2/k_B)^4 / (c^2 rho0) that follows from torus_rho0.
+# Set torus_arad = 0 for a pure ideal gas. torus_rho0 and torus_mol_weight must
+# match the LeakageBaseX unit system when that thorn is active; PARAMCHECK
+# verifies it.
+HydroDiskIDX::torus_rho0       = 2.1402720320452286e-05
+HydroDiskIDX::torus_mol_weight = 0.5
+HydroDiskIDX::torus_arad       = 1.0
+
+# Random perturbation of the internal energy density, to seed the MRI
+HydroDiskIDX::torus_perturbation_size = 0.04
+
+# Atmosphere (the reported rho_max is printed at CCTK_PARAMCHECK)
+# "isentropic-graded" builds the atmosphere from the torus adiabat, P = kappa
+# rho^Gamma. kappa is now the constant of the *total*-pressure polytrope and no
+# longer depends on torus_arad, so that choice stays meaningful with radiation
+# on; free-graded is kept here because it decouples the atmosphere floor from
+# the disk entirely.
+HydroDiskIDX::atmo_type  = "free-graded"
+HydroDiskIDX::rho_min    = 1.0e-7
+HydroDiskIDX::press_min  = 1.0e-11
+HydroDiskIDX::nrho       = 3.0/2.0
+HydroDiskIDX::npress     = 5.0/2.0
+
+# The magnetic field is seeded by AsterSeeds, not by this thorn
+AsterSeeds::test_type = "None"
+
+# ...or have this thorn seed it instead. Only one of the two may write Avec.
+#
+# The single loop below has its O-point on the pressure maximum and carries
+# net vertical flux through the midplane, as in Zhang et al., ApJ 995:26
+# (2025), Fig. 1 (left). Ab is not guessed: it comes from
+#
+#   cd HydroDiskIDX/standalone && make
+#   ./hydrodisk_bnorm --coords iso --rin 15 --rpmax 25 --qexp 1.68 \
+#                     --gamma 1.66666666666667 --arad 1 \
+#                     --rho0 2.1402720320452286e-05 --mol-weight 0.5 \
+#                     --pfloor 0.03 --target 0.01
+#
+# which prints the parfile line to paste here (a second or two: the integral is
+# a 2D quadrature over the meridional plane, times 2*pi).
+#
+#HydroDiskIDX::torus_set_Avec       = "yes"
+# Either give the amplitude directly, from standalone/hydrodisk_bnorm ...
+#HydroDiskIDX::torus_Avec_Ab        = 1.54489954e+01
+# ... or let the thorn solve for it, so that the peak magnetic pressure is this
+# fraction of the peak total pressure. This is AthenaK's normalisation, whose
+# potential_beta_min = 100 is the 0.01 below. Needs torus_Avec_kappa >= 1.
+#HydroDiskIDX::torus_Avec_pmag_ratio = 0.01
+#HydroDiskIDX::torus_Avec_kappa      = 1.0
+#HydroDiskIDX::torus_Avec_kappa     = 0.5
+#HydroDiskIDX::torus_Avec_press_cut = 1.0e-3
+#
+# For the multi-loop configuration of White et al. (2020) instead, add e.g.
+#HydroDiskIDX::torus_Avec_use_sqrtg = "yes"
+#HydroDiskIDX::torus_Avec_Nr        = 3
+#HydroDiskIDX::torus_Avec_Ntheta    = 2
+#HydroDiskIDX::torus_Avec_rmin      = 15.0
+#HydroDiskIDX::torus_Avec_rmax      = 52.0
+# and re-run the tool with the matching --Nr / --Ntheta / --armin / --armax.
+
+###############################################################
+# Evolution
+###############################################################
+AsterX::debug_mode = "no"
+AsterX::flux_type = "HLLE"
+AsterX::vector_potential_gauge = "generalized Lorenz"
+AsterX::lorenz_damp_fac = 3.0
+AsterX::local_spatial_order = 4
+AsterX::local_estimate_error = "no"
+AsterX::update_tmunu = "no"
+
+AsterX::recon_type = "z_vec"
+AsterX::use_entropy_fix = "yes"
+AsterX::use_uct = "yes"
+
+ReconX::reconstruction_method = "minmod"
+
+Con2PrimFactory::c2p_prime = "Noble"
+Con2PrimFactory::c2p_second = "Palenzuela"
+Con2PrimFactory::c2p_tol = 1e-12
+Con2PrimFactory::max_iter = 100
+Con2PrimFactory::rho_abs_min = 1e-12
+Con2PrimFactory::atmo_tol = 1e-3
+Con2PrimFactory::B_lim = 1e8
+Con2PrimFactory::vw_lim = 8
+Con2PrimFactory::Ye_lenient = "yes"
+Con2PrimFactory::eps_atmo = 1e-10
+Con2PrimFactory::use_z = "yes"
+
+# This example evolves with the plain ideal gas, so it pairs with
+# HydroDiskIDX::torus_arad = 0. For the radiating torus above set
+# EOSX::evolution_eos = "Rad_idealgas" and activate LeakageBaseX with a matching
+# unit system (eddington_mass / eddington_accrate_ratio giving torus_rho0).
+EOSX::evolution_eos = "IdealGas"
+EOSX::gl_gamma  = 5.0/3.0
+EOSX::poly_gamma = 5.0/3.0
+EOSX::poly_k = 0.01
+EOSX::rho_max = 10
+EOSX::eps_max = 1e8
+EOSX::eps_min = 1e-10
+
+ODESolvers::method = "SSPRK3"
+ODESolvers::verbose = "no"
+
+Cactus::terminate = "iteration"
+Cactus::cctk_itlast = 20
+
+###############################################################
+# Output
+###############################################################
+IO::out_every = 10
+IO::out_dir = "./data"
+
+CarpetX::out_norm_vars = "all"
+CarpetX::out_norm_omit_unstable = yes
+CarpetX::out_norm_every = 10
+
+CarpetX::out_tsv_every = 10
+CarpetX::out_tsv_vars = "
+    HydroBaseX::rho
+    HydroBaseX::vel
+    HydroBaseX::press
+    HydroBaseX::eps
+    ADMBaseX::lapse
+    ADMBaseX::shift
+    ADMBaseX::metric
+    ADMBaseX::curv
+"
+
+TimerReport::out_every = 10
+TimerReport::out_filename = "TimerReport"
+TimerReport::output_all_timers_together = yes
+TimerReport::n_top_timers = 20

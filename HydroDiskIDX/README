@@ -1,0 +1,157 @@
+Cactus Code Thorn HydroDiskIDX
+Core Author(s)  : Zhenyu Zhu <zxzsma@rit.edu>
+Legacy Author(s): Scott C. Noble <scn@astro.rit.edu>
+Maintainer(s)   : Zhenyu Zhu <zxzsma@rit.edu>
+Licence         : BSD 2-Clause
+--------------------------------------------------------------------------
+
+1. Purpose
+
+Analytic hydrodynamic initial data for accretion onto a single central mass:
+
+  * "hydro_torus_id" -- axisymmetric hydrostationary torus (pressure and
+    rotation supported) around a spinning central mass, following the
+    "Keplerian" disk prescription used by Hawley and Krolik. This is the
+    Chakrabarti (1985) family, l = c lambda^n with n = 2 - torus_omega_exp and
+    lambda the von Zeipel radius. The total pressure is polytropic,
+    P = kappa rho^torus_adiabatic_index, and radiation is split out of it at a
+    single temperature; kappa is not a parameter but is fixed by normalising
+    the peak density to 1.
+
+    Neither constant of the rotation law is a parameter either. The pressure
+    maximum of a rotating barotrope sits where the fluid is geodesic, so
+    l(torus_rpmax) = l_K(torus_rpmax) fixes the amplitude in closed form.
+    Setting torus_omega_exp_auto = "yes" imposes the same at the inner edge,
+    which fixes the exponent too and puts a cusp there.
+
+  * "hydro_bondi_id" -- spherically symmetric relativistic Bondi accretion onto
+    a non-spinning hole, with K fixed by the location of the sonic point.
+
+The solutions may be set up in Cartesian Boyer-Lindquist, Cartesian Kerr-Schild
+or quasi-isotropic Cartesian coordinates (torus_coordinates /
+bondi_coordinates).
+
+2. Usage
+
+Select the solution through HydroBaseX::initial_hydro:
+
+    HydroBaseX::initial_hydro = "hydro_torus_id"
+
+The thorn sets only the HydroBaseX primitives (rho, vel, eps, press); the
+conserved variables are built by AsterX_Prim2Con_Initial and the magnetic field
+is left to AsterSeeds (AsterSeeds::Afield_config). If the seed vector potential
+is built from the pressure, schedule it before HydroDiskIDX_Torus_Perturb so
+that it sees the unperturbed pressure.
+
+By default the thorn also provides the (fixed) spacetime, so tell ADMBaseX not
+to overwrite it:
+
+    ADMBaseX::initial_data    = "HydroDiskID"
+    ADMBaseX::initial_lapse   = "HydroDiskID"
+    ADMBaseX::initial_shift   = "HydroDiskID"
+    ADMBaseX::initial_dtlapse = "HydroDiskID"
+    ADMBaseX::initial_dtshift = "HydroDiskID"
+
+See par/HDdisk_torus_unigrid.par for a complete example.
+
+3. Limitations
+
+  * The ADM variables can be set for quasi-isotropic Kerr (any spin), for
+    Cartesian Kerr-Schild (any spin) and for Boyer-Lindquist with vanishing
+    spin, where the slicing is static so beta^i = 0 and K_ij = 0 exactly.
+    Kerr-Schild is stationary rather than static, so its extrinsic curvature
+    comes from K_ij = (D_i beta_j + D_j beta_i) / (2 alpha) in closed form
+    (ks_cart_adm() in src/diskid.hxx). There is no closed-form extrinsic
+    curvature in this thorn for spinning Boyer-Lindquist; for that, set
+    set_ADM_variables = "no" and HydroDisk_Cowling = "no" and let another
+    thorn provide the spacetime. ParamCheck rejects the unsupported
+    combination.
+
+  * All coordinate systems are singular on the z axis and at the origin. Offset
+    the grid so that neither cell centres nor vertices land there (see the
+    example parfile).
+
+  * torus_type = "Fat" keeps the specific angular momentum constant, which is
+    the Fishbone-Moncrief torus; the angular velocity then follows from that l
+    and the metric alone, so torus_omega_exp is unused. Only "Keplerian" has
+    been exercised.
+
+  * The seed-field amplitude can be set two ways. torus_Avec_Ab is the raw
+    amplitude, normally obtained offline from standalone/hydrodisk_bnorm, which
+    can target a volume-integrated or rest-mass-weighted ratio. Setting
+    torus_Avec_pmag_ratio > 0 instead has the thorn solve for the amplitude so
+    that max(p_mag)/max(p_tot) over the torus equals it -- AthenaK's
+    convention, where the same thing is written potential_beta_min =
+    1/torus_Avec_pmag_ratio. The scan that locates max(p_mag) is fixed at
+    800 x 400 in bfield_impl.hxx rather than exposed as a parameter, since the
+    answer is already stable to nine digits at half that. That path needs
+    torus_Avec_kappa >= 1: below that
+    |grad A| ~ (P - Pcut)^(kappa-1) diverges at the cutoff surface, max(p_mag)
+    is infinite in the continuum, and any peak-referenced normalisation is a
+    property of the mesh rather than of the solution. ParamCheck rejects the
+    combination.
+
+  * With radiation the equilibrium is exact only for
+    torus_adiabatic_index = 4/3, where gas and radiation share one adiabat.
+    Away from it the split changes eps, so the true mixture enthalpy differs
+    from the c_g P/rho that went into the Bernoulli integral by
+    (a T^4/3rho)(4 - Gamma/(Gamma-1)), and the torus is stationary only to that
+    order. This is the same approximation AthenaK's gr_torus.cpp makes.
+
+  * The Bondi solution has no closed form, so HydroDiskIDX_Bondi runs a
+    Newton-Raphson solve per cell on the host. HydroDiskIDX_Torus also runs on
+    the host, since its per-point evaluation needs the full 4-metric and its
+    Jacobians in local arrays. Only HydroDiskIDX_Set_Spacetime, which is the
+    routine that is re-executed after every regrid, runs on the device.
+
+4. History
+
+This is the CarpetX/AsterX port of the Carpet-era Hydro_Disk_ID thorn. The
+original GRHydro-based sources are kept, unbuilt, under src/old_carpet_code/
+for reference. Notable changes:
+
+  * All file-scope mutable state (M, a, x_cen, the torus and Bondi solution
+    parameters) has been replaced by plain-old-data structs that are passed
+    explicitly, so that the routines are re-entrant and can be called from
+    inside CarpetX loop lambdas.
+
+  * The atmosphere is now the FishboneMoncriefIDX prescription (atmo_type,
+    rho_min, press_min, nrho, npress) instead of GRHydro's floor variables.
+
+  * bl_cart_metric() contracted the two Jacobians the wrong way round and
+    stored the shift with an off-by-one index (writing one element past the end
+    of geom.beta[]). Both are fixed; the shift now comes from
+    beta^i = -g^{ti}/g^{tt}, as it already did in ks_cart_metric().
+
+  * The SphericalNR / SphericalBSSN curvilinear branch (use_curvilinear) and the
+    GRHydro Prim2Con/Con2Prim debugging calls have been dropped.
+
+  * need_ADM_Population has become set_ADM_variables, and its default is now
+    "yes" since there is no Exact-thorn equivalent in an AsterX run.
+    HydroDisk_Cowling additionally re-imposes the analytic spacetime after
+    regridding and recovery.
+
+  * n_bondi_pts is now CCTK_INT, and GRHydro::initial_Gamma has been replaced by
+    the thorn's own bondi_adiabatic_index.
+
+  * The von Zeipel radius is now solved for rather than approximated. The
+    original took lambda = sqrt(-g^{tt}/g^{phi phi}), which is the root of
+
+        g^{t phi} (l^2 + lambda^2) - g^{tt} l - g^{phi phi} l lambda^2 = 0
+
+    only when the frame-dragging term vanishes. For a spinning hole the Omega
+    it produced did not match the l used in the Bernoulli integral (by 3.3% at
+    r = 15 M for a* = 0.9375), so the initial velocity field was not the one
+    the pressure structure required. That equation is now solved by
+    Newton-Raphson, seeded with the old expression; -u_phi/u_t and l now agree
+    to machine precision. Nothing changes for a non-spinning hole.
+
+  * The amplitude of the rotation law used to be found by bisecting on
+    l_ang_in until a second, nested bisection put the density maximum at
+    torus_rpmax. Both are gone: l(rpmax) = l_K(rpmax) gives it directly.
+
+  * The equation of state used to put the *gas* pressure on the polytrope and
+    add radiation on top, which required a Newton solve for rho at every point
+    and restricted Gamma to above 5/4. The total pressure now carries the
+    polytrope and the split follows, as in AthenaK; the density inversion is
+    closed form again and kappa no longer depends on torus_arad.

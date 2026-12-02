@@ -1,0 +1,5 @@
+hydrodisk_bnorm
+*.o
+*.h5
+*.png
+__pycache__/
