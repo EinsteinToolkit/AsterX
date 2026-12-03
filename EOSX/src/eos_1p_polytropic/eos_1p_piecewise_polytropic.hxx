@@ -238,10 +238,10 @@ public:
 
   CCTK_HOST CCTK_DEVICE CCTK_ATTRIBUTE_ALWAYS_INLINE inline CCTK_REAL
   temp_from_gm1(const CCTK_REAL gm1) const {
-    // Not implemented for cold EOS
     assert(false);
     return CCTK_REAL(0.0);
   }
+  
 };
 
 } // namespace EOSX

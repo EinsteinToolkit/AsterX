@@ -125,8 +125,16 @@ make_atmo(const EOSIDType *eos_1p, const EOSType *eos_3p,
       else
         assert(false); // Parameter validation restricts this to tabulated EOS.
     }
-    // Temperature is authoritative; do not independently floor eps.
+    // Bound the requested temperature through the local energy range.
     eps_atm = eos_3p->eps_from_rho_temp_ye(rho_atm, temp_atm, Ye_atm);
+    const auto rgeps = eos_3p->range_eps_from_rho_ye(rho_atm, Ye_atm);
+    const CCTK_REAL eps_bounded =
+        std::clamp(eps_atm, rgeps.min, rgeps.max);
+    if (eps_bounded != eps_atm) {
+      eps_atm = eps_bounded;
+      temp_atm =
+          eos_3p->temp_from_rho_eps_ye(rho_atm, eps_atm, Ye_atm);
+    }
   } else {
     assert(!Ye_atmo_beq);
     if (thermal_eos_atmo) {
