@@ -167,7 +167,7 @@ make_atmo(const EOSIDType *eos_1p, const EOSType *eos_3p,
       // so I don't think we should be using it to calculate entropy
       // this was used previously
       const CCTK_REAL entropy_atm =
-        eos_3p->kappa_from_rho_eps_ye(rho_atm, eps_atm, Ye_atmo);
+        eos_3p->kappa_from_rho_eps_ye(rho_atm, eps_atm, Ye_atm);
       //Cold atmosphere now returns early avoiding shared temperature based computations 
       const CCTK_REAL rho_atmo_cut = rho_atm * (1 + atmo_tol);
       return atmosphere(rho_atm, eps_atm, Ye_atm, press_atm, temp_atm,
