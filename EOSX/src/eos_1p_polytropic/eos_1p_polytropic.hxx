@@ -27,13 +27,16 @@ class eos_1p_polytropic : public eos_1p {
   CCTK_REAL np1;        ///< \f$ n+1 \f$
   CCTK_REAL invn;       ///< \f$ \frac{1}{n} \f$
   CCTK_REAL rho_p;      ///< Weird polytropic density scal \f$ rho_p \f$
+  CCTK_REAL umass;      ///< particle mass for temperature closure
 
 public:
   CCTK_DEVICE CCTK_HOST CCTK_ATTRIBUTE_ALWAYS_INLINE inline void
   init(CCTK_REAL poly_gamma_, ///< Adiabatic index \f$ n \f$
        CCTK_REAL poly_k_,     ///< Density scale \f$ K \f$
-       CCTK_REAL rho_max_     ///< Max valid density
+       CCTK_REAL rho_max_,     ///< Max valid density
+       CCTK_REAL umass_ = 1.0 ///< particle mass for temperature closure
   ) {
+    umass = umass_;
     poly_k = poly_k_;
     poly_gamma = poly_gamma_;
     assert(poly_gamma_ > 1.0);
@@ -123,8 +126,7 @@ public:
   CCTK_DEVICE CCTK_HOST CCTK_ATTRIBUTE_ALWAYS_INLINE inline CCTK_REAL
   temp_from_gm1(const CCTK_REAL gm1) const {
     // For a pure polytrope P/ρ = (g-1)/(n+1)  ⇒  theta = μ·P/ρ = μ·(g-1)/(n+1)
-    CCTK_REAL mu = 1.0;    // considering mean molecular wt = 1
-    return mu * gm1 / np1; // geometric-units T
+    return umass * gm1 / np1; // geometric-units T
   }
 };
 

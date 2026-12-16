@@ -125,8 +125,16 @@ make_atmo(const EOSIDType *eos_1p, const EOSType *eos_3p,
       else
         assert(false); // Parameter validation restricts this to tabulated EOS.
     }
-    // Temperature is authoritative; do not independently floor eps.
+    // Bound the requested temperature through the local energy range.
     eps_atm = eos_3p->eps_from_rho_temp_ye(rho_atm, temp_atm, Ye_atm);
+    const auto rgeps = eos_3p->range_eps_from_rho_ye(rho_atm, Ye_atm);
+    const CCTK_REAL eps_bounded =
+        std::clamp(eps_atm, rgeps.min, rgeps.max);
+    if (eps_bounded != eps_atm) {
+      eps_atm = eps_bounded;
+      temp_atm =
+          eos_3p->temp_from_rho_eps_ye(rho_atm, eps_atm, Ye_atm);
+    }
   } else {
     assert(!Ye_atmo_beq);
     if (thermal_eos_atmo) {
@@ -136,14 +144,26 @@ make_atmo(const EOSIDType *eos_1p, const EOSType *eos_3p,
               ? p_atmo * pow(r_atmo / radial_distance, n_press_atmo)
               : p_atmo;
       eps_atm = eos_3p->eps_from_rho_press_ye(rho_atm, press_atm, Ye_atm);
+      const auto rgeps = eos_3p->range_eps_from_rho_ye(rho_atm, Ye_atm);
+      eps_atm = std::clamp(eps_atm, rgeps.min, rgeps.max);
+      temp_atm = eos_3p->temp_from_rho_eps_ye(rho_atm, eps_atm, Ye_atm);
     } else {
-      // Match cold-EOS energy, then use the evolution EOS for closure.
+      // Pressure and density should agree with cold EOS. 
+      // Hybrid EOS requires an Ideal Gas Closure for temperature.
+      // Eps should not be clamped to a minimum value as this upsets the atmosphere grading. 
       const CCTK_REAL gm1 = eos_1p->gm1_from_rho(rho_atm);
-      eps_atm = eos_1p->sed_from_gm1(gm1);
+      temp_atm = eos_1p->temp_from_gm1(gm1);
+      const CCTK_REAL press_atm = eos_1p->p_from_gm1(gm1);
+      // This line will return the cold eps for a hybrid EOS, but should still correctly 
+      // handle the Ideal Gas case when the cold ID and thermal gammas don't match
+      eps_atm = eos_3p->eps_from_rho_press_ye(rho_atm, press_atm, Ye_atm);
+      const CCTK_REAL entropy_atm =
+        eos_3p->kappa_from_rho_eps_ye(rho_atm, eps_atm, Ye_atm);
+      //Cold atmosphere returns early avoiding shared temperature based computations 
+      const CCTK_REAL rho_atmo_cut = rho_atm * (1 + atmo_tol);
+      return atmosphere(rho_atm, eps_atm, Ye_atm, press_atm, temp_atm,
+                    entropy_atm, rho_atmo_cut);
     }
-    const auto rgeps = eos_3p->range_eps_from_rho_ye(rho_atm, Ye_atm);
-    eps_atm = std::clamp(eps_atm, rgeps.min, rgeps.max);
-    temp_atm = eos_3p->temp_from_rho_eps_ye(rho_atm, eps_atm, Ye_atm);
   }
 
   // Recompute dependent quantities after bounding the authoritative state.

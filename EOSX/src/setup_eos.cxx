@@ -116,7 +116,7 @@ extern "C" void EOSX_Setup_EOSID(CCTK_ARGUMENTS) {
         sizeof *global_eos_1p_poly);
     assert(global_eos_1p_poly);
     new (global_eos_1p_poly) eos_1p_polytropic;
-    global_eos_1p_poly->init(poly_gamma, poly_k, rho_max);
+    global_eos_1p_poly->init(poly_gamma, poly_k, rho_max, particle_mass);
     break;
   }
   case eos_1param::PWPolytropic: {
@@ -131,7 +131,7 @@ extern "C" void EOSX_Setup_EOSID(CCTK_ARGUMENTS) {
     EOSX::validate_pwpoly_params(pwpoly_nsegm, pwpoly_segm_bound,
                                  pwpoly_segm_gamma);
     global_eos_1p_pwpoly->init(pwpoly_rho_p0, pwpoly_nsegm, pwpoly_segm_bound,
-                               pwpoly_segm_gamma, rho_max);
+                               pwpoly_segm_gamma, rho_max, particle_mass);
     break;
   }
   default:
@@ -174,13 +174,13 @@ extern "C" void EOSX_Setup_EOS(CCTK_ARGUMENTS) {
               sizeof *global_eos_3p_hyb_pwpoly);
       assert(global_eos_3p_hyb_pwpoly);
       new (global_eos_3p_hyb_pwpoly) eos_3p_hybrid_pwpoly(
-          global_eos_1p_pwpoly, gamma_th, rgeps, rgrho, rgye);
+          global_eos_1p_pwpoly, gamma_th, particle_mass, rgeps, rgrho, rgye);
     } else {
       global_eos_3p_hyb_poly = (eos_3p_hybrid_poly *)The_Managed_Arena()->alloc(
           sizeof *global_eos_3p_hyb_poly);
       assert(global_eos_3p_hyb_poly);
       new (global_eos_3p_hyb_poly)
-          eos_3p_hybrid_poly(global_eos_1p_poly, gamma_th, rgeps, rgrho, rgye);
+          eos_3p_hybrid_poly(global_eos_1p_poly, gamma_th, particle_mass, rgeps, rgrho, rgye);
     }
 
     break;

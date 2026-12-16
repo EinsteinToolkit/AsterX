@@ -95,12 +95,6 @@ extern "C" void AsterX_ParamCheck(CCTK_ARGUMENTS) {
       (CCTK_EQUALS(c2p_prime, "Noble") ||
        CCTK_EQUALS(c2p_second, "Noble")))
     CCTK_ERROR("Noble supports only the ideal-gas EOS");
-  if (CCTK_EQUALS(evolution_eos, "Hybrid")) {
-    if (Ye_atmo_beq)
-      CCTK_ERROR("Ye_atmo_beq is supported only for Tabulated3d");
-    return; // Hybrid temperature operations are not implemented.
-  }
-
   CheckAtmoParams();
   const auto setup = [](const auto *eos_3p) {
     if (global_eos_1p_pwpoly)
@@ -118,6 +112,13 @@ extern "C" void AsterX_ParamCheck(CCTK_ARGUMENTS) {
     if (!global_eos_3p_tab3d || !(global_eos_3p_tab3d->rgtemp.min > 0.0))
       CCTK_ERROR("Tabulated atmosphere requires a positive minimum temperature");
     setup(global_eos_3p_tab3d);
+  } else if (CCTK_EQUALS(evolution_eos, "Hybrid")) {
+    if (global_eos_3p_hyb_pwpoly)
+      setup(global_eos_3p_hyb_pwpoly);
+    else if (global_eos_3p_hyb_poly)
+      setup(global_eos_3p_hyb_poly);
+    else
+      CCTK_ERROR("Hybrid EOS was not initialized");
   } else {
     CCTK_ERROR("Unsupported evolution EOS for atmosphere construction");
   }
@@ -134,8 +135,7 @@ bool get_global_atmo(const void *eos_1p, const void *eos_3p,
 
   // Recheck changed/graded settings before the caller uses the device builder.
   // No EOS table is accessed here, and the shared state is never updated.
-  if (!CCTK_EQUALS(evolution_eos, "Hybrid"))
-    CheckAtmoParams();
+  CheckAtmoParams();
   return false;
 }
 

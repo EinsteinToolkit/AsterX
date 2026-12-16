@@ -108,6 +108,7 @@ public:
   eos_poly_piece segments[EOSX_PWPOLY_MAX_SEGM];
   CCTK_INT nsegm = 0;
   CCTK_REAL rho_max;
+  CCTK_REAL umass;
 
   // Initialize from:
   //  - rho_p0: first segment polytropic density scale
@@ -119,7 +120,7 @@ public:
   CCTK_HOST CCTK_DEVICE CCTK_ATTRIBUTE_ALWAYS_INLINE inline void init(
       CCTK_REAL rho_p0, const CCTK_INT nsegm_,
       const CCTK_REAL *segm_bound, const CCTK_REAL *segm_gamma,
-      CCTK_REAL rho_max_) {
+      CCTK_REAL rho_max_, CCTK_REAL umass_ = CCTK_REAL(1.0)) {
 
     if (nsegm_ <= 0) {
       printf("eos_1p_piecewise_polytropic: need at least one segment.\n");
@@ -136,6 +137,7 @@ public:
 
     nsegm = nsegm_;
     rho_max = rho_max_;
+    umass = umass_;
 
     // First segment anchored at rho=0 with sed0=0
     segments[0] = eos_poly_piece(CCTK_REAL(0.0), CCTK_REAL(0.0),
@@ -238,10 +240,16 @@ public:
 
   CCTK_HOST CCTK_DEVICE CCTK_ATTRIBUTE_ALWAYS_INLINE inline CCTK_REAL
   temp_from_gm1(const CCTK_REAL gm1) const {
-    // Not implemented for cold EOS
-    assert(false);
-    return CCTK_REAL(0.0);
+    const eos_poly_piece &seg = segment_for_gm1(gm1);
+
+    // For each polytropic segment:
+    //   gm1 - dsed = (n+1) * P/rho
+    // so assuming ideal-gas closure:
+    //   theta = mu * P/rho = mu * (gm1 - dsed)/(n+1)
+
+    return umass * (gm1 - seg.dsed) / seg.np1;
   }
+  
 };
 
 } // namespace EOSX
