@@ -338,12 +338,6 @@ void CalcFlux(CCTK_ARGUMENTS, EOSType *eos_3p, const rec_var_t rec_var,
         press_rc(f) =
             eos_3p->press_from_rho_temp_ye(rho_rc(f), temp_rc(f), Ye_rc(f));
       }
-      /* Addition suggested by claude. PLEASE CHECK:
-      // Faces reset to atmosphere keep the stored atmosphere state. For the
-      // hybrid EOS, rebuilding it from the cold atmosphere's ideal-gas closure
-      // temperature would add thermal pressure (P = 2 P_cold).
-      if (resetL) { eps_rc(0) = eps_atm(0); press_rc(0) = press_atm(0); }
-      if (resetR) { eps_rc(1) = eps_atm(1); press_rc(1) = press_atm(1); }*/
 
     } else {
 

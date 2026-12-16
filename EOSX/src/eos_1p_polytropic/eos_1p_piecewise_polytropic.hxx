@@ -246,9 +246,6 @@ public:
     //   gm1 - dsed = (n+1) * P/rho
     // so assuming ideal-gas closure:
     //   theta = mu * P/rho = mu * (gm1 - dsed)/(n+1)
-    /*const CCTK_REAL mu = CCTK_REAL(1.0);
-
-    return mu * (gm1 - seg.dsed) / seg.np1;*/
 
     return umass * (gm1 - seg.dsed) / seg.np1;
   }
