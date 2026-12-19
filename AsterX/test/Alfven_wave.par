@@ -50,17 +50,20 @@ CarpetX::ymax = $lmax
 CarpetX::zmax = $lmax
 
 CarpetX::boundary_x = "none"
-CarpetX::boundary_y = "none" #"linear extrapolation"
-CarpetX::boundary_z = "none" #"linear extrapolation"
+# The Alfven-wave seed's vector potential is linear in y and z: a uniform B_x
+# has no periodic potential. y and z are therefore open, and linear
+# extrapolation reproduces the potential in the ghost zones exactly.
+CarpetX::boundary_y = "linear extrapolation"
+CarpetX::boundary_z = "linear extrapolation"
 
 CarpetX::boundary_upper_x = "none"
-CarpetX::boundary_upper_y = "none" #"linear extrapolation"
-CarpetX::boundary_upper_z = "none" #"linear extrapolation"
+CarpetX::boundary_upper_y = "linear extrapolation"
+CarpetX::boundary_upper_z = "linear extrapolation"
 
 CarpetX::periodic = yes
 CarpetX::periodic_x = yes
-CarpetX::periodic_y = yes
-CarpetX::periodic_z = yes
+CarpetX::periodic_y = no
+CarpetX::periodic_z = no
 
 CarpetX::ncells_x = $ncells
 CarpetX::ncells_y = 3

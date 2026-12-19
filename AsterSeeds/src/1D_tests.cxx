@@ -92,6 +92,9 @@ extern "C" void Tests1D_Initialize(CCTK_ARGUMENTS) {
             CCTK_ATTRIBUTE_ALWAYS_INLINE { Avec_z(p.I) = 0.0; });
 
   } else if (CCTK_EQUALS(test_case, "Alfven wave")) {
+    // B = (1, cos(kx), sin(kx)). The potential below is linear in y and
+    // z, because a uniform B_x has no periodic potential: run this case with
+    // open boundaries in y and z (linear extrapolation), periodic in x only.
     const CCTK_REAL A0 = 1.0;
     const CCTK_REAL va = 0.5;
     const CCTK_REAL k = 2 * M_PI;
